@@ -7,6 +7,7 @@ strumenti: ["R", "SQL", "DuckDB", "Arrow", "H2O", "isotree", "ranger"]
 ruolo: "Progetto di gruppo con R. Forte, M. Nascimben, P. Zannini"
 risultato: "Sull'insieme di verifica, un appalto sospetto ogni 5-6 controllati, contro uno ogni 30 scegliendo a caso"
 tag: ["machine learning", "anomaly detection", "R", "SQL", "appalti pubblici"]
+report: "/report/investigatore-appalti.pdf"
 in_evidenza: false
 bozza: false
 ---
