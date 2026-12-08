@@ -6,7 +6,7 @@ fine: 2026-11
 strumenti: ["R", "Quarto", "LaTeX", "sf", "Synth", "synthdid", "LowRankQP"]
 ruolo: "Autore unico (tesi magistrale, relatore prof. Adriano Paggiaro)"
 risultato: "Nei metodi più affidabili l'effetto dei cantieri sui prezzi delle case è piccolo e negativo (da −4 a −15 €/m²) e non distinguibile da zero. Non si vede un effetto, ma non è dimostrato che sia nullo."
-tag: ["inferenza causale", "controllo sintetico", "dati panel", "dati spaziali", "R", "Quarto", "LaTeX"]
+tag: ["inferenza causale", "controllo sintetico", "dati panel", "dati spaziali", "R"]
 report: "/report/tesi-tram-padova.pdf"
 link:
   - etichetta: "Presentazione (PDF)"

@@ -6,7 +6,7 @@ fine: 2025-06
 strumenti: ["R", "Python"]
 ruolo: "Progetto di gruppo (4 persone). Mio contributo: raccolta dei dati di Bluesky e Reddit e analisi dei dati testuali (pulizia, topic modelling, sentiment analysis)"
 risultato: "Il confronto tra tre piattaforme mostra reazioni molto diverse agli stessi post, e un rendimento anomalo medio positivo sui titoli USA il 9 aprile 2025."
-tag: ["text mining", "sentiment analysis", "topic modelling", "serie storiche", "R"]
+tag: ["text mining", "serie storiche", "R"]
 report: "/report/truth-or-dare-report.pdf"
 immagine: "/immagini/truth-or-dare-copertina.jpg"
 in_evidenza: false

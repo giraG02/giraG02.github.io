@@ -5,7 +5,7 @@ inizio: 2026-09
 strumenti: ["React", "Vite", "Firebase", "R"]
 ruolo: "Sviluppo tecnico; la parte sportiva è curata da un socio che lavora per una società di rugby"
 risultato: "Prototipo collegato a Firebase e funzionante; primo test su un evento reale pianificato per novembre 2026."
-tag: ["sport", "rugby", "web app", "firebase", "monte carlo", "R"]
+tag: ["sport", "sviluppo web", "R"]
 link:
   - etichetta: "App online"
     url: "https://app-tornei-35c19.web.app/"

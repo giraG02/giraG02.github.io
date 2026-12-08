@@ -6,7 +6,7 @@ fine: 2026-01
 strumenti: ["R", "Quarto"]
 ruolo: "Autore unico"
 risultato: "Il PIL anticipa investimenti e tassi a breve; un VAR(1) prevede gli investimenti 2020–2025 un po' meglio di un ARIMA (RMSE 0,078 contro 0,081)."
-tag: ["statistica", "serie storiche", "econometria", "R", "var"]
+tag: ["serie storiche", "econometria", "R"]
 link:
   - etichetta: "Repository"
     url: "https://github.com/giraG02/serie-storiche-spagna"

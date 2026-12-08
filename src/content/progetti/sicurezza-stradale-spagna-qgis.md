@@ -6,7 +6,7 @@ fine: 2026-02
 strumenti: ["QGIS", "Data Plotly"]
 ruolo: "Autore unico (elaborato individuale)"
 risultato: "Nel 2023, tra le 17 Comunidades Autónomas, le regioni con meno autostrade sono quelle con gli incidenti più gravi: l'indice va da 0,74 (Madrid) a 3,28 (Extremadura)"
-tag: ["GIS", "QGIS", "cartografia", "analisi territoriale", "Eurostat"]
+tag: ["GIS", "dati spaziali"]
 immagine: "/immagini/spagna-sicurezza-stradale-mappe.png"
 in_evidenza: false
 bozza: false
