@@ -10,6 +10,7 @@ tag: ["statistica", "analisi di sopravvivenza", "modello di Cox", "R", "erasmus"
 link:
   - etichetta: "Dataset lung (pacchetto R survival)"
     url: "https://cran.r-project.org/package=survival"
+immagine: "/immagini/km-sesso-lung.png"
 in_evidenza: false
 bozza: false
 ---
@@ -20,7 +21,11 @@ In medicina spesso conta quanto tempo passa prima di un evento, come il decesso.
 ## Approccio e metodo
 Erasmus all'Universidad de Granada, lavoro svolto in spagnolo in un gruppo internazionale. Ho scartato il modello lineare (residui non normali, censura ignorata) e usato Kaplan-Meier, Nelson-Aalen e test log-rank per sesso. Poi ho stimato un modello di Cox con selezione backward (BIC). Lo stato fisico (ph.ecog) violava la proporzionalità secondo i residui di Schoenfeld, quindi l'ho usato per stratificare.
 
+![Rischio cumulato di morte nel tempo, stima non parametrica](/immagini/rischio-cumulato-lung.png)
+
 ## Risultato
+![Curve di Kaplan-Meier per sesso: le donne sopravvivono più a lungo (log-rank p = 0,014)](/immagini/km-sesso-lung.png)
+
 Su 167 pazienti (120 decessi) le donne sopravvivono di più: log-rank p = 0,014, HR 0,58 (IC 95% 0,39–0,86). Limiti: eliminare i dati incompleti riduce il campione da 228 a 167. La concordanza è bassa (0,572) e si calcola solo dentro gli strati, quindi non è confrontabile con lo 0,653 del modello completo.
 
 ## Cosa ho imparato
