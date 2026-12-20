@@ -1,0 +1,399 @@
+---
+title: "Analisi di sopravvivenza"
+author: "Giacomo Girardi (progetto di gruppo, sei autori)"
+date: "2026-06-07"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Analisi di sopravvivenza}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = ""
+)
+```
+
+# Analisi di sopravvivenza
+
+## Introduzione
+
+Negli studi in ambito sanitario è fondamentale analizzare il tempo che trascorre fino al verificarsi di un evento, come il decesso o la recidiva. L'analisi di sopravvivenza è pensata per trattare questo tipo di dati e affronta il problema della censura, che si verifica quando l'evento non viene osservato durante lo studio (per la conclusione del follow-up o per la perdita di contatto con il paziente). Per questo motivo servono metodi specifici, in grado di utilizzare sia le osservazioni complete sia quelle incomplete senza introdurre distorsioni.
+
+L'analisi si basa sulla funzione di sopravvivenza S(t) (probabilità di sopravvivere oltre un tempo t) e sulla funzione di rischio h(t) (rischio istantaneo che l'evento si verifichi, dato che si è sopravvissuti fino a t). Questo progetto studia entrambi i concetti attraverso il dataset "lung" (pacchetto "survival" di R), che contiene informazioni cliniche su 228 pazienti con tumore al polmone in stadio avanzato, con l'obiettivo di individuare le variabili che influiscono sul loro rischio di morte.
+
+I modelli lineari tradizionali non sono adatti a questo tipo di dati per tre ragioni: non sono in grado di gestire le osservazioni censurate senza distorcere i risultati, presuppongono una normalità che i tempi di sopravvivenza (fortemente asimmetrici) non possiedono e possono prevedere tempi negativi. L'analisi di sopravvivenza risolve questi problemi modellando il rischio che l'evento si verifichi anziché il tempo in modo diretto.
+
+La metodologia adottata comprende metodi non parametrici e semiparametrici. Nell'analisi non parametrica si utilizzano lo stimatore di Kaplan-Meier, per descrivere la sopravvivenza senza assumere una distribuzione teorica, e lo stimatore di Nelson-Aalen, per calcolare il rischio cumulato H(t). Le differenze di sopravvivenza tra i sessi vengono confrontate con il test log-rank.
+
+Per l'analisi multivariata si impiega il modello semiparametrico a rischi proporzionali di Cox. Per evitare il sovradattamento si applica una selezione delle variabili all'indietro (backward selection) basata sul criterio di informazione bayesiano (BIC). L'ipotesi di proporzionalità viene verificata con i residui di Schoenfeld; poiché la variabile relativa allo stato fisico (ph.ecog) viola questa ipotesi, si adotta un modello di Cox stratificato, così da garantire la validità delle stime delle altre variabili.
+
+L'analisi è implementata nell'ambiente R con i pacchetti specializzati "survival", "eha" e "survminer", e integra l'esplorazione dei dati, la verifica delle ipotesi e la modellazione del rischio.
+
+```{r}
+# librerie necessarie
+
+rm(list=ls())
+library(survival)
+library(eha)
+library(ggplot2)
+library(survminer)
+```
+
+## Dati
+
+## Analisi esplorativa dei dati
+
+Prima di costruire modelli di sopravvivenza è opportuno studiare le caratteristiche del campione, la distribuzione dei tempi osservati e il grado di censura presente nei dati.
+
+Il dataset `lung`, incluso nel pacchetto `survival`, contiene informazioni su pazienti con tumore al polmone in stadio avanzato. La variabile principale è il tempo di sopravvivenza (`time`), misurato in giorni dall'inizio del follow-up fino al verificarsi dell'evento o alla censura.
+
+### Valori mancanti
+
+Prima di qualsiasi analisi è importante studiare la presenza di valori mancanti nelle diverse variabili.
+
+```{r}
+colSums(is.na(lung))
+```
+
+Si osserva la presenza di valori mancanti in alcune variabili, in particolare `meal.cal` e `wt.loss`. Per semplificare l'analisi successiva si eliminano le osservazioni incomplete.
+
+```{r}
+datos = na.omit(lung)
+
+datos = subset(datos, select = -inst)
+
+# status = 1 -> censurato
+# status = 2 -> decesso
+datos$event = ifelse(datos$status == 2, 1, 0)
+```
+
+### Descrizione generale del campione
+
+Calcoliamo alcune misure descrittive di base.
+
+```{r}
+summary(datos)
+```
+
+Ricaviamo inoltre la dimensione del campione e il numero di variabili disponibili.
+
+```{r}
+nrow(datos)
+ncol(datos)
+```
+
+### Distribuzione del tempo di sopravvivenza
+
+Studiamo la distribuzione dei tempi osservati con istogrammi e diagrammi a scatola (boxplot).
+
+```{r, fig.width=5, fig.height=2}
+ggplot(datos, aes(x = time)) +
+  geom_histogram(bins = 20,
+                 color = "black",
+                 fill = "skyblue") +
+  theme_bw() +
+  labs(title = "Distribuzione del tempo di sopravvivenza",
+       x = "Tempo (giorni)",
+       y = "Frequenza")
+```
+
+```{r, fig.width=5, fig.height=2}
+ggplot(datos, aes(y = time)) +
+  geom_boxplot(fill = "lightgreen") +
+  theme_bw() +
+  labs(title = "Boxplot del tempo di sopravvivenza",
+       y = "Tempo (giorni)")
+```
+
+Calcoliamo inoltre alcune statistiche descrittive.
+
+```{r}
+summary(datos$time)
+
+sd(datos$time)
+```
+
+La distribuzione del tempo di sopravvivenza presenta una marcata asimmetria, caratteristica comune in questo tipo di dati. Si osservano inoltre pazienti con tempi di sopravvivenza nettamente superiori a quelli della maggior parte del campione.
+
+### Studio della censura
+
+Una caratteristica fondamentale dell'analisi di sopravvivenza è la presenza di osservazioni censurate.
+
+```{r}
+table(datos$event)
+```
+
+```{r}
+prop.table(table(datos$event))
+```
+
+Rappresentiamo graficamente la ripartizione tra eventi osservati e censure.
+
+```{r, , fig.width=5, fig.height=2}
+ggplot(datos,
+       aes(x = factor(event,
+                      labels = c("Censurato",
+                                 "Evento osservato")))) +
+  geom_bar(fill = "steelblue") +
+  theme_bw() +
+  labs(title = "Distribuzione di eventi e censure",
+       x = "Stato",
+       y = "Frequenza")
+```
+
+La presenza di osservazioni censurate giustifica l'uso di tecniche specifiche dell'analisi di sopravvivenza al posto dei metodi di regressione classici.
+
+### Analisi per sesso
+
+Il sesso è una delle covariate più rilevanti del dataset.
+
+```{r}
+table(datos$sex)
+```
+
+```{r, , fig.width=5, fig.height=2}
+ggplot(datos,
+       aes(x = factor(sex,
+                      labels = c("Uomo", "Donna")),
+           y = time)) +
+  geom_boxplot(fill = "orange") +
+  theme_bw() +
+  labs(title = "Tempo di sopravvivenza per sesso",
+       x = "Sesso",
+       y = "Tempo di sopravvivenza (giorni)")
+```
+
+Studiamo anche la distribuzione delle età.
+
+```{r, , fig.width=5, fig.height=2}
+ggplot(datos,
+       aes(x = age,
+           fill = factor(sex))) +
+  geom_histogram(position = "identity",
+                 alpha = 0.6,
+                 bins = 15) +
+  theme_bw() +
+  labs(title = "Distribuzione delle età per sesso",
+       x = "Età",
+       y = "Frequenza",
+       fill = "Sesso")
+```
+
+Si osservano differenze nella distribuzione dei tempi di sopravvivenza tra uomini e donne, il che suggerisce che questa variabile possa influire sul rischio di decesso.
+
+### Relazione tra età e tempo di sopravvivenza
+
+Studiamo in modo esplorativo la possibile relazione tra l'età del paziente e il tempo di sopravvivenza.
+
+```{r, , fig.width=5, fig.height=2}
+ggplot(datos,
+       aes(x = age,
+           y = time)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm",
+              se = FALSE) +
+  theme_bw() +
+  labs(title = "Età e tempo di sopravvivenza",
+       x = "Età",
+       y = "Tempo di sopravvivenza")
+```
+
+Questo grafico permette di individuare possibili andamenti tra l'età e la durata della sopravvivenza prima di passare alla stima di modelli più complessi.
+
+## Modello lineare
+In questa sezione proviamo a stimare un modello lineare classico usando il tempo di sopravvivenza come variabile risposta continua ($Y$), ignorando inizialmente la variabile di censura.
+
+```{r, fig.width=7, fig.height=4}
+modelo_completo = lm(time ~ age + sex + ph.ecog + ph.karno + pat.karno + meal.cal + wt.loss, data = datos)
+modelo_optimo = step(modelo_completo, direction = "both")
+
+summary(modelo_optimo)
+
+residuos_optimo = residuals(modelo_optimo)
+valores_ajustados_optimo = predict(modelo_optimo)
+
+par(mfrow = c(1, 2))
+
+qqnorm(residuos_optimo, main = "Grafico Q-Q normale", col = "darkorange")
+qqline(residuos_optimo, col = "black", lwd = 2)
+
+plot(valores_ajustados_optimo, residuos_optimo, main = "Residui vs valori stimati",
+     xlab = "Valori stimati (tempo previsto)", ylab = "Residui",
+     col = "steelblue", pch = 16)
+abline(h = 0, col = "red", lwd = 2)
+```
+
+Verifichiamo ora la normalità dei residui con il test di Kolmogorov-Smirnov:
+
+```{r}
+residuos_estandarizados = (residuos_optimo - mean(residuos_optimo)) / sd(residuos_optimo)
+test_ks = ks.test(residuos_estandarizados, "pnorm")
+
+print(test_ks)
+```
+
+I residui del modello lineare multiplo non seguono una distribuzione normale.
+Poiché questa condizione non è soddisfatta, l'inferenza basata sul modello lineare classico non è valida per il problema in esame.
+
+## Analisi di sopravvivenza
+
+L'analisi si può dividere in una parte semiparametrica e una non parametrica.
+
+### Analisi non parametrica
+
+Per l'analisi non parametrica useremo due stimatori: quello di Kaplan-Meier e quello di Nelson-Aalen.
+
+Descriviamo prima brevemente cosa fa ciascuno dei due, poi ne vedremo i grafici.
+
+Cominciamo con Kaplan-Meier. Useremo questo stimatore per stimare la funzione di sopravvivenza $S(t) = P(T > t)$ senza assumere alcuna distribuzione teorica per i tempi di vita.
+
+Le librerie utilizzate sono:
+
+-   survival. Contiene le funzioni Surv() e survfit(). Ci permette di costruire un modello matematico dei dati censurati.
+
+-   eha. Fornisce la funzione logrank(), che serve a eseguire il test d'ipotesi formale.
+
+-   survminer. Usiamo la funzione ggsurvplot(), che permette di rappresentare i grafici in modo più avanzato.
+
+```{r, fig.width=7, fig.height=5}
+rm(list=ls())
+head(lung)
+datos=na.omit(lung)
+
+surv0 = Surv(datos$time, datos$status)
+fit0 = survfit(surv0 ~ 1, data = datos)
+
+ggsurvplot(fit0, data = datos, risk.table = TRUE, main = "Curva di Kaplan-Meier")
+```
+
+```{r, fig.width=7, fig.height=5}
+fit_sexo = survfit(Surv(time, status) ~ sex, data = datos)
+
+ggsurvplot(
+  fit_sexo,
+  data = datos,
+  conf.int = TRUE,
+  pval = TRUE,
+  risk.table = TRUE,
+  palette = c("#1f77b4", "#ff7f0e"),
+  title = "Confronto della sopravvivenza per sesso (Kaplan-Meier)",
+  xlab = "Tempo (giorni)",
+  ylab = "Probabilità di sopravvivenza",
+  legend.labs = c("Uomini", "Donne")
+)
+
+surv0 = Surv(datos$time, datos$status)
+test_logrank = logrank(surv0, group = datos$sex)
+
+print(test_logrank)
+
+```
+
+```{r}
+ logrank(surv0, group = datos$sex)
+```
+
+Proseguiamo con Nelson-Aalen. Nel nostro caso approssimiamo la funzione di rischio cumulato $$H(t) = \sum_{t_i \le t} \frac{d_i}{n_i}$$, dove $d_i$ è il numero di eventi al tempo $t_i$ e $n_i$ il numero totale di persone ancora a rischio subito prima di quel tempo.
+
+In questo caso le librerie utilizzate sono survival e survminer, con lo stesso uso già descritto per Kaplan-Meier.
+
+```{r, fig.width=9, fig.height=6}
+
+cum_haz = -log(fit0$surv)
+tiempos = fit0$time
+
+ggsurvplot(
+  fit0,
+  data = datos,
+
+  fun = "cumhaz",
+
+  palette = "coral2",
+  conf.int = TRUE,
+  conf.int.alpha = 0.15,
+
+  title = "Funzione di rischio cumulato (Nelson-Aalen)",
+  subtitle = "Stima non parametrica del rischio H(t) nel tempo",
+  xlab = "Tempo di follow-up (giorni)",
+  ylab = "Rischio cumulato H(t)",
+
+  ggtheme = theme_bw() + theme(
+    plot.title = element_text(face = "bold", size = 14, hjust = 0.5),
+    plot.subtitle = element_text(face = "italic", size = 11, hjust = 0.5),
+    axis.title = element_text(face = "bold", size = 11)
+  )
+)
+```
+
+### Analisi semiparametrica
+
+Per il nostro obiettivo, la libreria survival mette a disposizione la funzione coxph, con cui possiamo stimare il modello di Cox.
+
+L'elemento centrale del modello è la funzione di rischio
+
+$$h(t;x)=h_0(t)e^{\beta_1x_1+\dots+\beta_px_p}$$
+
+dove il primo fattore è il rischio quando tutte le covariate valgono 0 e non viene stimato da questo modello. Il secondo fattore descrive come cambia il rischio al variare dei valori delle covariate.
+
+Partiamo da un modello completo, con tutte le variabili.
+
+```{r}
+datos=datos[,-1]
+cox1=coxph(Surv(datos$time, datos$status)~., data=datos)
+summary(cox1)
+```
+
+Non tutte le variabili risultano significative: proseguiamo quindi con una procedura backward per selezionare il modello migliore. Usiamo il criterio BIC per evitare il sovradattamento.
+
+```{r}
+n=nrow(datos)
+cox2=step(cox1, direction = "backward", k=log(n))
+```
+
+La procedura ha selezionato due variabili, ma per verificare che il modello sia corretto dobbiamo eseguire alcuni controlli, a partire dai residui di Schoenfeld, per stabilire se gli effetti delle variabili sono proporzionali.
+
+L'ipotesi di proporzionalità è fondamentale per il modello di Cox e significa che gli effetti delle variabili non devono dipendere dal tempo.
+
+A questo scopo ci servono due funzioni:
+
+```{r, fig.width = 10, fig.height = 7, out.width = "100%"}
+res2=cox.zph(cox2)
+ggcoxzph(res2)
+```
+
+In questo test l'ipotesi nulla è la proporzionalità, che rifiutiamo per ph.ecog. Decidiamo quindi di usarla come variabile di stratificazione, e ora possiamo vedere che tutte le altre variabili hanno un effetto proporzionale.
+
+```{r, fig.width = 10, fig.height = 7, out.width = "100%"}
+cox3=coxph(Surv(datos$time, datos$status)~sex+strata(ph.ecog), data=datos)
+
+res3=cox.zph(cox3)
+ggcoxzph(res3)
+
+```
+
+```{r}
+summary(cox3)
+```
+
+Manteniamo quindi un modello stratificato per ph.ecog con la sola variabile sex, che ha un effetto negativo sul rischio di morte.
+
+È importante sottolineare che l'indice di concordanza pari a 0,572 indica un lieve miglioramento rispetto a una previsione casuale della risposta.
+
+## Conclusioni
+
+In questo lavoro sono state applicate diverse metodologie di analisi di sopravvivenza al dataset lung, con i pacchetti R survival, survminer ed eha. L'obiettivo principale era individuare i fattori associati al tempo di sopravvivenza dei pazienti con tumore al polmone in stadio avanzato e confrontare diversi approcci di modellazione.
+
+Come primo approccio è stato stimato un modello lineare classico con il tempo di sopravvivenza come variabile risposta. L'analisi dei residui, con grafici diagnostici e test di Kolmogorov-Smirnov, ha suggerito scostamenti dall'ipotesi di normalità. Inoltre, questo tipo di modello non consente di tenere adeguatamente conto delle osservazioni censurate, caratteristica intrinseca dei dati di sopravvivenza. Questi risultati giustificano la necessità di ricorrere a metodologie pensate specificamente per questo tipo di studi.
+
+I metodi non parametrici hanno permesso una prima esplorazione dei dati senza assumere alcuna forma funzionale per la distribuzione dei tempi di sopravvivenza. La curva di Kaplan-Meier ha mostrato l'andamento della probabilità di sopravvivenza nel tempo, mentre lo stimatore di Nelson-Aalen ha permesso di analizzare il comportamento del rischio cumulato. Inoltre, il confronto per sesso con le curve di Kaplan-Meier e il test log-rank ha evidenziato differenze significative nella sopravvivenza tra uomini e donne.
+
+Successivamente è stato stimato un modello semiparametrico a rischi proporzionali di Cox. Dopo una selezione backward basata sul criterio BIC e la verifica dell'ipotesi di proporzionalità con i residui di Schoenfeld, è emerso che la variabile ph.ecog violava tale ipotesi; per questo è stata introdotta come variabile di stratificazione. Il modello finale si è ridotto alla variabile sesso, con stratificazione per ph.ecog.
+
+L'interpretazione del modello di Cox indica che il sesso è un fattore rilevante per il rischio di decesso. In particolare, l'hazard ratio stimato suggerisce che le donne hanno un rischio istantaneo di morte inferiore rispetto agli uomini, e che il sesso femminile agisce quindi come fattore protettivo. Questo risultato è coerente con quanto osservato nell'analisi non parametrica.
+
+L'indice di concordanza ottenuto (0,572) indica una capacità predittiva di poco superiore al caso, con una capacità discriminativa limitata, il che suggerisce che altre variabili non incluse potrebbero essere rilevanti per spiegare il rischio.
+
+In conclusione, questo lavoro mostra l'utilità degli strumenti di analisi di sopravvivenza in R per lo studio di dati censurati. La combinazione di metodi non parametrici e semiparametrici consente una comprensione più completa del fenomeno della sopravvivenza, soprattutto nei contesti biomedici in cui il tempo fino a un evento è la variabile di principale interesse.
